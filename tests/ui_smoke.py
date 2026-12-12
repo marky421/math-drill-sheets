@@ -42,6 +42,9 @@ def main():
                     assert box and box['height'] >= 44 and box['width'] >= 44
 
                 page.keyboard.press('Tab')
+                assert page.evaluate("""document.activeElement.matches('.banner h1 a[href="/"]')""")
+                assert page.evaluate('getComputedStyle(document.activeElement).outlineStyle') != 'none'
+                page.keyboard.press('Tab')
                 assert page.evaluate('document.activeElement.id') == 'operation-mixed'
                 page.keyboard.press('ArrowLeft')
                 assert page.locator('#operation-subtraction').is_checked()
