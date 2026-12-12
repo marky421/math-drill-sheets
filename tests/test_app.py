@@ -23,6 +23,52 @@ TEXT = re.compile(r'/F[12] ([\d.]+) Tf 1 0 0 1 ([-\d.]+) ([-\d.]+) Tm \(([^()]*)
 LINE = re.compile(r'([-\d.]+) ([-\d.]+) m ([-\d.]+) ([-\d.]+) l S')
 
 
+class ColorSchemeTests(unittest.TestCase):
+    css = (ROOT / 'static/style.css').read_text(encoding='utf-8')
+
+    def root_properties(self, context):
+        match = re.search(context + r'\s*:root\s*\{([^{}]*)\}', self.css)
+        self.assertIsNotNone(match, context)
+        return match.start(), dict(re.findall(r'--([\w-]+)\s*:\s*([^;]+);', match[1]))
+
+    def setUp(self):
+        self.dark_pos, self.dark = self.root_properties(
+            r'@media\s+\(prefers-color-scheme:\s*dark\)\s*\{')
+        _, self.light = self.root_properties(
+            r'@media\s+[^{]*not all and \(prefers-color-scheme:\s*dark\)\s*\{')
+
+    def test_print_restores_light_palette(self):
+        print_pos, printed = self.root_properties(r'@media\s+print\b(?:\s*,[^{]+)?\s*\{')
+        self.assertGreater(print_pos, self.dark_pos)
+        self.assertTrue(self.dark)
+        for name in self.dark:
+            with self.subTest(name=name):
+                self.assertEqual(printed[name], self.light[name])
+        self.assertRegex(self.css, r'@media print\s*\{\s*:root\s*\{\s*color-scheme: light;')
+
+    def test_text_contrast(self):
+        _, common = self.root_properties(r'^')
+
+        def luminance(palette, name):
+            value = palette[name]
+            if alias := re.fullmatch(r'var\(--([\w-]+)\)', value):
+                return luminance(palette, alias[1])
+            rgb = [int(value[i:i+2], 16) / 255 for i in (1, 3, 5)]
+            linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055)**2.4 for c in rgb]
+            return sum(c * weight for c, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+        pairs = [('ink', 'surface'), ('note', 'surface'), ('accent-ink', 'surface'),
+                 ('disabled-ink', 'disabled-bg'), ('error', 'sky'), ('error', 'surface'),
+                 ('banner-text', 'banner'), ('white', 'teal'), ('white', 'teal-dark'),
+                 ('primary-ink', 'sun')]
+        for scheme, colors in [('light', self.light), ('dark', self.dark)]:
+            palette = {**common, **colors}
+            for fg, bg in pairs:
+                with self.subTest(scheme=scheme, fg=fg, bg=bg):
+                    low, high = sorted(luminance(palette, name) for name in (fg, bg))
+                    self.assertGreaterEqual((high + 0.05) / (low + 0.05), 4.5)
+
+
 class GeneratorTests(unittest.TestCase):
     def test_modes(self):
         for digits in range(1,5):

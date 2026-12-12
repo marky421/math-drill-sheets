@@ -1,13 +1,16 @@
 :root {
-  --sky: #eef6fb;
-  --ink: #12263a;
+  color-scheme: light dark;
+  --white: #ffffff;
   --navy: #12304f;
   --sun: #ffc83d;
+  --pale-teal: #c9eef1;
   --teal: #0e6b78;
+  --teal-hover: #0a5965;
   --teal-dark: #08464f;
-  --control-border: #557486;
-  --note: #435c70;
-  --error: #a3271b;
+  --seg-divider: #b0dee3;
+  --banner-text: #e0eff8;
+  --primary-ink: #12263a;
+  --primary-hover: #ffd263;
   --rounded: ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif;
   --r-banner: 24px;
   --r-card: 20px;
@@ -23,6 +26,59 @@
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color: var(--ink);
   background: var(--sky);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky: #0b1b2b;
+    --surface: #10263b;
+    --ink: #e7f1f7;
+    --note: #b6cad7;
+    --error: #ffaaa0;
+    --accent-ink: var(--pale-teal);
+    --banner: #1c4060;
+    --card-border: #345067;
+    --card-shadow: #030b1466;
+    --control-border: var(--pale-teal);
+    --selected-border: var(--control-border);
+    --toggle-bg: #1b354b;
+    --disabled-bg: #2c4051;
+    --disabled-ink: #c1d0da;
+    --primary-border: #976921;
+    --focus: var(--sun);
+    --focus-inner: var(--sun);
+    --track-empty: #173548;
+    --range-accent: #33878c;
+    --thumb-ring: var(--sky);
+    --thumb-edge: var(--pale-teal);
+  }
+}
+
+/* Print and light screens share one palette, including every dark override. */
+@media print, not all and (prefers-color-scheme: dark) {
+  :root {
+    --sky: #eef6fb;
+    --surface: var(--white);
+    --ink: var(--primary-ink);
+    --note: #435c70;
+    --error: #a3271b;
+    --accent-ink: var(--teal-dark);
+    --banner: var(--navy);
+    --card-border: #cfe0ea;
+    --card-shadow: #12304f12;
+    --control-border: #557486;
+    --selected-border: var(--teal-dark);
+    --toggle-bg: #f4f9fc;
+    --disabled-bg: #e2eaf0;
+    --disabled-ink: #465b6a;
+    --primary-border: #825000;
+    --focus: var(--ink);
+    --focus-inner: var(--white);
+    --track-empty: #dceaf1;
+    --range-accent: var(--teal);
+    --thumb-ring: var(--white);
+    --thumb-edge: var(--teal-dark);
+  }
 }
 
 :root.shape-square {
@@ -56,8 +112,8 @@ main {
   padding: clamp(18px, 4vw, 36px);
   border-block-start: 6px solid var(--sun);
   border-radius: var(--r-banner);
-  background: var(--navy);
-  color: white;
+  background: var(--banner);
+  color: var(--white);
 }
 
 h1,
@@ -85,7 +141,7 @@ p {
 .banner p {
   max-width: min(46ch, calc(100% - 52px));
   margin: 10px 0 0;
-  color: #e0eff8;
+  color: var(--banner-text);
 }
 
 .math-marks {
@@ -120,17 +176,17 @@ p {
   content: "×";
   inset-inline-end: 0;
   bottom: 0;
-  background: #c9eef1;
+  background: var(--pale-teal);
   transform: rotate(10deg);
 }
 
 .card {
   margin-top: 18px;
   padding: clamp(16px, 4vw, 28px);
-  border: 1px solid #cfe0ea;
+  border: 1px solid var(--card-border);
   border-radius: var(--r-card);
-  background: white;
-  box-shadow: 0 4px 14px #12304f12;
+  background: var(--surface);
+  box-shadow: 0 4px 14px var(--card-shadow);
 }
 
 .fields {
@@ -184,7 +240,7 @@ legend {
   min-height: 48px;
   padding: 4px 3px;
   background: var(--teal);
-  color: white;
+  color: var(--white);
   font-size: clamp(.8125rem, 3.7vw, .9375rem);
   overflow-wrap: anywhere;
   text-align: center;
@@ -202,11 +258,11 @@ legend {
 }
 
 .seg-group label + input + label {
-  border-inline-start: 1px solid #b0dee3;
+  border-inline-start: 1px solid var(--seg-divider);
 }
 
 .seg-group input:enabled:not(:checked) + label:hover {
-  background: #0a5965;
+  background: var(--teal-hover);
 }
 
 .seg-group input:checked + label {
@@ -217,15 +273,15 @@ legend {
 
 .seg-group input:disabled + label {
   border-inline-start-color: var(--control-border);
-  background: #e2eaf0;
-  color: #465b6a;
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
   cursor: not-allowed;
 }
 
 :where(input, button, a):focus-visible,
 .seg-group input:focus-visible + label,
 .toggle input:focus-visible + .toggle-switch {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--focus);
   outline-offset: 3px;
 }
 
@@ -237,7 +293,7 @@ legend {
   content: "";
   position: absolute;
   inset: -3px;
-  border: 3px solid white;
+  border: 3px solid var(--focus-inner);
   border-radius: inherit;
   pointer-events: none;
 }
@@ -254,7 +310,7 @@ legend {
 }
 
 #count-value {
-  color: var(--teal-dark);
+  color: var(--accent-ink);
   font: 900 1.75rem/1 var(--rounded);
   font-variant-numeric: tabular-nums;
 }
@@ -265,8 +321,8 @@ legend {
   --track-size: 10px;
   /* Keep the fill and the ticks aligned with the center of the moving thumb. */
   --stop: calc(var(--thumb-size) / 2 + (100% - var(--thumb-size)) * var(--fill));
-  --track: linear-gradient(to right, var(--teal) var(--stop), #dceaf1 var(--stop));
-  --thumb: radial-gradient(circle, var(--teal) 0 8px, white 8px 11px, var(--teal-dark) 11px 14px, transparent 14px);
+  --track: linear-gradient(to right, var(--range-accent) var(--stop), var(--track-empty) var(--stop));
+  --thumb: radial-gradient(circle, var(--range-accent) 0 8px, var(--thumb-ring) 8px 11px, var(--thumb-edge) 11px 14px, transparent 14px);
   display: block;
   appearance: none;
   width: 100%;
@@ -311,14 +367,14 @@ legend {
 
 :root.shape-square #count::-webkit-slider-thumb {
   border-radius: var(--r);
-  background: var(--teal);
-  box-shadow: inset 0 0 0 3px var(--teal-dark), inset 0 0 0 6px white;
+  background: var(--range-accent);
+  box-shadow: inset 0 0 0 3px var(--thumb-edge), inset 0 0 0 6px var(--thumb-ring);
 }
 
 :root.shape-square #count::-moz-range-thumb {
   border-radius: var(--r);
-  background: var(--teal);
-  box-shadow: inset 0 0 0 3px var(--teal-dark), inset 0 0 0 6px white;
+  background: var(--range-accent);
+  box-shadow: inset 0 0 0 3px var(--thumb-edge), inset 0 0 0 6px var(--thumb-ring);
 }
 
 .count-ticks {
@@ -355,7 +411,7 @@ legend {
   padding: 10px 12px;
   border: 1px solid var(--control-border);
   border-radius: var(--r-toggle);
-  background: #f4f9fc;
+  background: var(--toggle-bg);
   cursor: pointer;
 }
 
@@ -367,7 +423,7 @@ legend {
   padding: 3px;
   border: 2px solid var(--control-border);
   border-radius: var(--r-pill);
-  background: white;
+  background: var(--surface);
 }
 
 .toggle-switch::before {
@@ -380,12 +436,12 @@ legend {
 
 .toggle input:checked + .toggle-switch {
   justify-content: flex-end;
-  border-color: var(--teal-dark);
+  border-color: var(--selected-border);
   background: var(--teal);
 }
 
 .toggle input:checked + .toggle-switch::before {
-  background: white;
+  background: var(--white);
 }
 
 button,
@@ -398,8 +454,8 @@ button,
   padding: 10px 16px;
   border: 1px solid var(--control-border);
   border-radius: var(--r-control);
-  background: white;
-  color: var(--teal-dark);
+  background: var(--surface);
+  color: var(--accent-ink);
   font: inherit;
   font-weight: 750;
   text-align: center;
@@ -414,15 +470,15 @@ button:hover,
 
 .primary {
   min-height: 48px;
-  border: 1px solid #825000;
+  border: 1px solid var(--primary-border);
   border-bottom-width: 4px;
   background: var(--sun);
-  color: var(--ink);
+  color: var(--primary-ink);
   font-weight: 850;
 }
 
 .primary:hover {
-  background: #ffd263;
+  background: var(--primary-hover);
 }
 
 #make-form > .primary {
@@ -441,7 +497,7 @@ button:hover,
   padding: 10px 12px;
   border: 1px solid var(--control-border);
   border-radius: var(--r-control);
-  background: white;
+  background: var(--surface);
   color: var(--ink);
   font: inherit;
   letter-spacing: .08em;
@@ -449,6 +505,7 @@ button:hover,
 }
 
 .open-row input::placeholder {
+  opacity: 1;
   color: var(--note);
   text-transform: none;
   letter-spacing: normal;
@@ -492,7 +549,7 @@ button:hover,
 
 .sheet-label {
   margin: 0;
-  color: var(--teal-dark);
+  color: var(--accent-ink);
   font-weight: 700;
 }
 
@@ -508,9 +565,9 @@ button:hover,
 }
 
 .tabs button[aria-selected="true"] {
-  border-color: var(--teal-dark);
+  border-color: var(--selected-border);
   background: var(--teal-dark);
-  color: white;
+  color: var(--white);
 }
 
 .preview-tools {
@@ -526,7 +583,7 @@ button:hover,
   max-width: 280px;
   min-height: 44px;
   margin: 0;
-  accent-color: var(--teal);
+  accent-color: var(--range-accent);
 }
 
 #zoom-value {
@@ -548,7 +605,7 @@ button:hover,
   width: 100%;
   height: 100%;
   border: 0;
-  background: white;
+  background: var(--white);
 }
 
 .print-actions {
@@ -596,5 +653,20 @@ button:hover,
   .fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
+  }
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+  }
+
+  :root,
+  body {
+    background: var(--white);
+  }
+
+  .card {
+    box-shadow: none;
   }
 }
