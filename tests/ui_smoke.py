@@ -55,12 +55,14 @@ def main():
                 assert page.locator('#key-link').get_attribute('href') == f'/api/sheets/{code}/key.pdf'
                 with page.expect_popup() as worksheet_popup:
                     page.locator('#worksheet-link').click()
-                worksheet_popup.value.wait_for_url('**/worksheet.pdf')
-                worksheet_popup.value.close()
+                assert worksheet_popup.value
                 with page.expect_popup() as key_popup:
                     page.locator('#key-link').click()
-                key_popup.value.wait_for_url('**/key.pdf')
-                key_popup.value.close()
+                assert key_popup.value
+                for kind in ('worksheet', 'key'):
+                    response = page.request.get(f'http://127.0.0.1:18745/api/sheets/{code}/{kind}.pdf')
+                    assert response.ok and response.headers['content-type'] == 'application/pdf'
+                    assert response.body().startswith(b'%PDF-1.4')
                 page.get_by_role('tab', name='Answer key').click()
                 assert '/key.pdf' in page.locator('#preview').get_attribute('src')
                 page.locator('#zoom').press('End')
