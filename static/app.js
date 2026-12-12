@@ -1,25 +1,43 @@
 const $ = id => document.getElementById(id);
+const makeForm = $('make-form');
+const fields = makeForm.elements;
+const count = $('count');
 let current = null;
 let page = 'worksheet';
 const params = new URLSearchParams(location.search);
 function status(message) { $('status').textContent = message || ''; }
-function settings() { return {operation:$('operation').value,digits:Number($('digits').value),count:Number($('count').value),work:$('work').value,example:$('example').checked}; }
+
+function settings() {
+  return {
+    operation: fields.operation.value,
+    digits: Number(fields.digits.value),
+    count: count.valueAsNumber,
+    work: fields.work.value,
+    example: $('example').checked,
+  };
+}
+
 function updateWork() {
-  const one = $('digits').value === '1';
-  const op = $('operation').value;
+  const one = fields.digits.value === '1';
+  const op = fields.operation.value;
   const subtract = one && op === 'subtraction';
   const mixed = one && op === 'mixed';
-  $('work').querySelector('[value=some]').disabled = subtract;
-  $('work').querySelector('[value=every]').disabled = subtract || mixed;
-  if ((subtract && $('work').value !== 'none') || (mixed && $('work').value === 'every')) $('work').value = subtract ? 'none' : 'some';
-  const warning = $('work-warning');
-  warning.hidden = !subtract;
-  warning.textContent = subtract ? 'One-digit subtraction cannot borrow, so only None is available.' : '';
-  const mixedNote = $('mixed-note');
-  mixedNote.hidden = !mixed;
-  mixedNote.textContent = mixed ? 'One-digit mixed keeps both operations: Some makes all addition problems carry. Subtraction cannot borrow, so Every problem is unavailable.' : '';
-  $('work').title = mixed ? 'One-digit mixed can use Some: all addition problems carry, while subtraction cannot borrow. Every problem is unavailable.' : '';
+  $('work-some').disabled = subtract;
+  $('work-every').disabled = subtract || mixed;
+  if (subtract) fields.work.value = 'none';
+  if (mixed && fields.work.value === 'every') fields.work.value = 'some';
+  $('work-warning').hidden = !subtract;
+  $('mixed-note').hidden = !mixed;
 }
+
+function updateCount() {
+  const min = Number(count.min);
+  const max = Number(count.max);
+  $('count-value').textContent = count.value;
+  count.setAttribute('aria-valuetext', `${count.value} problems`);
+  count.style.setProperty('--fill', (count.valueAsNumber - min) / (max - min));
+}
+
 function showPage(which) {
   if (!current) return;
   page = which;
@@ -39,7 +57,8 @@ function display(data) {
   $('result').hidden = false;
   history.replaceState(null,'',`?code=${data.code}`);
   showPage('worksheet');
-  $('result').scrollIntoView({behavior:'smooth',block:'start'});
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('result').scrollIntoView({behavior: reduceMotion ? 'auto' : 'smooth', block: 'start'});
 }
 async function generate() {
   status('Generating…');
@@ -57,17 +76,26 @@ async function openCode(code) {
     const data = await response.json();
     if (!response.ok) throw Error(data.error || 'Code not found.');
     const s = data.settings;
-    $('operation').value=s.operation; $('digits').value=s.digits; $('count').value=s.count;
-    updateWork(); $('work').value=s.work; $('example').checked=s.example;
+    fields.operation.value = s.operation;
+    fields.digits.value = String(s.digits);
+    fields.work.value = s.work;
+    count.value = s.count;
+    $('example').checked = s.example;
+    updateWork();
+    updateCount();
     display(data);
   } catch(error) { status(error.message); }
 }
-for (const id of ['operation','digits']) $(id).addEventListener('change',updateWork);
-$('make-form').addEventListener('submit',e=>{e.preventDefault();generate();});
+for (const radio of [...fields.operation, ...fields.digits]) {
+  radio.addEventListener('change', updateWork);
+}
+count.addEventListener('input', updateCount);
+makeForm.addEventListener('submit',e=>{e.preventDefault();generate();});
 $('open-form').addEventListener('submit',e=>{e.preventDefault();openCode($('code-input').value.trim().toUpperCase());});
 $('fresh').addEventListener('click',generate);
 $('worksheet-tab').addEventListener('click',()=>showPage('worksheet'));
 $('key-tab').addEventListener('click',()=>showPage('key'));
 $('zoom').addEventListener('input',()=>{$('zoom-value').textContent=`${$('zoom').value}%`;showPage(page);});
 updateWork();
+updateCount();
 if (params.has('code')) openCode(params.get('code').trim().toUpperCase());
