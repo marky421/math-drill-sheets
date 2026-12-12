@@ -81,18 +81,6 @@
   }
 }
 
-:root.shape-square {
-  --r: 4px;
-  --r-banner: var(--r);
-  --r-card: var(--r);
-  --r-seg: var(--r);
-  --r-toggle: var(--r);
-  --r-control: var(--r);
-  --r-slider-input: var(--r);
-  --r-pill: var(--r);
-  --r-knob: calc(var(--r) / 2);
-}
-
 * {
   box-sizing: border-box;
 }
@@ -384,18 +372,6 @@ legend {
   height: var(--thumb-size);
   border: 0;
   background: var(--thumb);
-}
-
-:root.shape-square #count::-webkit-slider-thumb {
-  border-radius: var(--r);
-  background: var(--range-accent);
-  box-shadow: inset 0 0 0 3px var(--thumb-edge), inset 0 0 0 6px var(--thumb-ring);
-}
-
-:root.shape-square #count::-moz-range-thumb {
-  border-radius: var(--r);
-  background: var(--range-accent);
-  box-shadow: inset 0 0 0 3px var(--thumb-edge), inset 0 0 0 6px var(--thumb-ring);
 }
 
 .count-ticks {
