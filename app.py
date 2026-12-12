@@ -175,27 +175,38 @@ class Page:
         self.line(x+w,y+h,x,y+h,color); self.line(x,y+h,x,y,color)
 
 
-def digit_marks(op, a, b):
-    """Small pencil marks for the worked example, indexed from the ones column."""
+def carry_marks(a, b):
+    """Return carry marks indexed from the ones column."""
     marks = []
-    carry_or_borrow = 0
+    carry = 0
     for i in range(max(len(str(a)), len(str(b)))):
         da, db = (a // 10**i) % 10, (b // 10**i) % 10
-        if op == '+':
-            carry_or_borrow = (da + db + carry_or_borrow) // 10
-            if carry_or_borrow: marks.append((i + 1, '1'))
-        else:
-            if da - carry_or_borrow < db:
-                marks.append((i, '1'))
-                carry_or_borrow = 1
-            else:
-                carry_or_borrow = 0
+        carry = (da + db + carry) // 10
+        if carry: marks.append((i + 1, '1'))
     return marks
 
 
-def draw_problem(page, x, top, width, height, problem, digits, key=False, example=False, number=None):
+def borrow_marks(a, b):
+    """Return (place, reduced digit or None, receives a leading 1) for marked columns."""
+    marks = []
+    lent = False
+    for place in range(len(str(a))):
+        digit = a % 10 - lent
+        borrow = digit < b % 10
+        # A zero that passes a borrow to the right is rewritten as 9.
+        reduced = digit % 10 if lent else None
+        receives = borrow and digit >= 0
+        if lent or receives:
+            marks.append((place, reduced, receives))
+        lent = borrow
+        a //= 10
+        b //= 10
+    return marks
+
+
+def draw_problem(page, x, top, width, height, problem, digits, key=False, example=False, number=None, max_scale=1):
     # All coordinates are computed solely from the saved grid and settings.
-    scale = min(1, width / 68, height / 60)
+    scale = min(max_scale, width / 68, height / 60)
     size = 10.5 * scale
     step = 10.5 * scale
     number_size = 7 * scale
@@ -218,11 +229,25 @@ def draw_problem(page, x, top, width, height, problem, digits, key=False, exampl
     if key or example:
         result = a+b if op == '+' else a-b
         page.text(right - len(str(result))*step*.58, answer_y, result, size, (.05,.19,.44), 'F2')
-    if example:
-        for place, mark in digit_marks(op, a, b):
+    if example and op == '+':
+        for place, mark in carry_marks(a, b):
             if place <= digits:
                 gx = right - (place+1)*step*.58
                 page.text(gx, upper + 8*scale, mark, 6*scale, (.30,.30,.30))
+    elif example:
+        gray = (.30,.30,.30)
+        cw = step*.58
+        for place, reduced, receives in borrow_marks(a, b):
+            gx = right - (place+1)*cw
+            if reduced is not None:
+                page.line(gx + .15*cw, upper - .5*scale, gx + .95*cw, upper + 8*scale,
+                          (.20,.20,.20), .6*scale)
+                reduced_size = 7*scale
+                page.text(gx + (cw - .556*reduced_size)/2, upper + 10.5*scale,
+                          reduced, reduced_size, gray)
+            if receives:
+                dx, dy = (-1.2, 14.5) if reduced is not None else (-1.5, 8)
+                page.text(gx + dx*scale, upper + dy*scale, '1', 5.5*scale, gray)
 
 
 def render_pdf(sheet, key):
@@ -247,6 +272,7 @@ def render_pdf(sheet, key):
             examples = [('+', 28, 17) if settings['work'] != 'none' else ('+', 23, 14)]
         else:
             examples = [('-', 47, 18) if settings['work'] != 'none' else ('-', 47, 12)]
+        example_top, example_height = 682, 72
         # Scale examples to the selected digit length while preserving their method.
         for i, (op,a,b) in enumerate(examples):
             d = settings['digits']
@@ -257,9 +283,11 @@ def render_pdf(sheet, key):
                 a=a*factor+3
                 b=b*factor+(8 if settings['work'] != 'none' else 2)
             x = margin + i*124
-            draw_problem(page,x,682,112,53,dict(op=op,a=a,b=b),d,key=True,example=True)
-        grid_top = 625
-        page.line(margin,630,612-margin,630,(.85,.85,.85),.4)
+            draw_problem(page, x, example_top, 112, example_height, dict(op=op,a=a,b=b), d,
+                         key=True, example=True, max_scale=1.2)
+        separator_y = example_top - example_height - 3
+        page.line(margin,separator_y,612-margin,separator_y,(.85,.85,.85),.4)
+        grid_top = separator_y - 5
     cols, rows = layout['columns'], layout['rows']
     cell_w, cell_h = usable/cols, (grid_top-34)/rows
     for i, problem in enumerate(problems):
@@ -268,6 +296,10 @@ def render_pdf(sheet, key):
         page.box(x, top-cell_h, cell_w, cell_h, (.88,.88,.88))
         draw_problem(page,x,top,cell_w,cell_h,problem,settings['digits'],key=key,number=i+1)
     page.text(margin,20,f'{sheet["code"]}  |  {"Answer key" if key else "Worksheet"}',7,(.45,.45,.45))
+    return assemble_pdf(page)
+
+
+def assemble_pdf(page):
     stream = ('\n'.join(page.parts)+'\n').encode('ascii')
     objects = [
         b'<< /Type /Catalog /Pages 2 0 R >>',
