@@ -16,6 +16,16 @@ ROOT = Path(__file__).resolve().parent
 DB = Path(os.environ.get('MDS_DB', '/data/sheets.db'))
 ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
+MARGIN, GRID_WIDTH, GRID_BOTTOM = 26, 560, 34
+GRID_TOP, EXAMPLE_GRID_TOP = 699, 590
+EXAMPLE_TOP, EXAMPLE_WIDTH, EXAMPLE_HEIGHT, EXAMPLE_STEP = 682, 112, 84, 124
+PITCH, SIDE_PADDING, MIN_PADDING, MAX_SIZE = .85, .5, 3, 30
+GRID_SIZE_TOLERANCE = .02
+LABEL_ROW, MARKS_ROW, UPPER_ROW, LOWER_ROW, RULE_GAP, ANSWER_ROW = .45, .95, 1.15, 1.25, .2, 1.3
+UNITS_H = LABEL_ROW + MARKS_ROW + UPPER_ROW + LOWER_ROW + RULE_GAP + ANSWER_ROW
+DIGIT_WIDTH = .556  # Helvetica and Helvetica-Bold
+LABEL_SIZE, CARRY_SIZE, REDUCED_SIZE, LEADING_SIZE = .4, .6, .67, .52
+
 
 def connect():
     DB.parent.mkdir(parents=True, exist_ok=True)
@@ -101,11 +111,26 @@ def make_problem(op, digits, want_work, rng):
     raise RuntimeError('Could not generate a matching problem.')
 
 
-def grid_columns(count):
-    if count <= 10: return 2
-    if count <= 20: return 4
-    if count <= 50: return 5
-    return (count + 9) // 10
+def units_w(digits):
+    return (digits + 1) * PITCH + SIDE_PADDING
+
+
+def digit_size(width, height, digits):
+    return min(width / units_w(digits), height / UNITS_H, MAX_SIZE)
+
+
+def choose_grid(count, digits, example):
+    height = (EXAMPLE_GRID_TOP if example else GRID_TOP) - GRID_BOTTOM
+    aspect = units_w(digits) / UNITS_H
+    candidates = []
+    for cols in range(1, count + 1):
+        rows = (count + cols - 1) // cols
+        w, h = GRID_WIDTH / cols, height / rows
+        candidates.append((digit_size(w, h, digits), cols*rows - count, abs(w/h - aspect), cols, rows))
+    threshold = (1 - GRID_SIZE_TOLERANCE) * max(size for size, *_ in candidates)
+    _, _, cols, rows = min((empty, error, cols, rows) for size, empty, error, cols, rows in candidates
+                           if size >= threshold)
+    return cols, rows
 
 
 def build(settings):
@@ -135,8 +160,8 @@ def build(settings):
                 rng.shuffle(choices)
                 for i in choices[:short]: flags[i] = True
     problems = [make_problem(op, settings['digits'], flags[i], rng) for i, op in enumerate(ops)]
-    columns = grid_columns(n)
-    return dict(settings=settings, problems=problems, layout=dict(columns=columns, rows=(n + columns - 1) // columns))
+    columns, rows = choose_grid(n, settings['digits'], settings['example'])
+    return dict(settings=settings, problems=problems, layout=dict(columns=columns, rows=rows))
 
 
 def save(data):
@@ -204,55 +229,62 @@ def borrow_marks(a, b):
     return marks
 
 
-def draw_problem(page, x, top, width, height, problem, digits, key=False, example=False, number=None, max_scale=1):
-    # All coordinates are computed solely from the saved grid and settings.
-    scale = min(max_scale, width / 68, height / 60)
-    size = 10.5 * scale
-    step = 10.5 * scale
-    number_size = 7 * scale
-    right = x + width - 5 * scale
-    upper = top - 20 * scale
-    lower = upper - 13 * scale
-    base = lower - 4 * scale
-    answer_y = base - 14 * scale
+def draw_problem(page, x, top, width, height, problem, digits, key=False, example=False, number=None):
+    size = digit_size(width, height, digits)
+    pitch = PITCH * size
+    ones = x + (width + digits*pitch)/2
+
+    def center(place):
+        return ones - place*pitch
+
+    def draw_digits(value, y, color=(0,0,0), font='F1'):
+        for place, digit in enumerate(reversed(str(value))):
+            page.text(center(place) - DIGIT_WIDTH*size/2, y, digit, size, color, font)
+
+    marks_bottom = top - (LABEL_ROW + MARKS_ROW)*size
+    upper = marks_bottom - UPPER_ROW*size
+    lower = upper - LOWER_ROW*size
+    rule = lower - RULE_GAP*size
+    guide_y = rule - ANSWER_ROW*size + max(MIN_PADDING, .16*size)
+    answer_y = guide_y + .12*size
     if number is not None:
-        page.text(x + 3, top - 9 * scale, f'{number}.', number_size, (.35,.35,.35))
+        label_y = top - max(LABEL_ROW*size, MIN_PADDING + .72*LABEL_SIZE*size)
+        page.text(x + MIN_PADDING, label_y, f'{number}.', LABEL_SIZE*size, (.35,.35,.35))
+
     a, b, op = problem['a'], problem['b'], problem['op']
-    page.text(right - len(str(a))*step*.58, upper, a, size)
-    page.text(right - len(str(b))*step*.58, lower, b, size)
-    page.text(right - (digits+1)*step*.58, lower, op, size)
-    page.line(right - (digits+1)*step*.63, base, right + 1, base, (.12,.12,.12), .7)
-    # Faint place-value guides also mark the student's answer area.
-    for i in range(digits + 1):
-        gx = right - i*step*.58
-        page.line(gx-1, answer_y-3, gx+5, answer_y-3, (.82,.82,.82), .35)
+    draw_digits(a, upper)
+    draw_digits(b, lower)
+    sign_width = .584 if op == '+' else .333  # Helvetica glyph widths
+    page.text(center(digits) - sign_width*size/2, lower, op, size)
+    left = max(x + MIN_PADDING, center(digits) - pitch/2)
+    right = min(x + width - MIN_PADDING, ones + pitch/2)
+    page.line(left, rule, right, rule, (.12,.12,.12), .7)
+    for place in range(digits + 1):
+        gx = center(place)
+        page.line(gx - DIGIT_WIDTH*size/2, guide_y, gx + DIGIT_WIDTH*size/2, guide_y, (.82,.82,.82), .35)
     if key or example:
-        result = a+b if op == '+' else a-b
-        page.text(right - len(str(result))*step*.58, answer_y, result, size, (.05,.19,.44), 'F2')
+        draw_digits(a+b if op == '+' else a-b, answer_y, (.05,.19,.44), 'F2')
+
+    gray = (.30,.30,.30)
     if example and op == '+':
         for place, mark in carry_marks(a, b):
-            if place <= digits:
-                gx = right - (place+1)*step*.58
-                page.text(gx, upper + 8*scale, mark, 6*scale, (.30,.30,.30))
+            page.text(center(place) - DIGIT_WIDTH*CARRY_SIZE*size/2, marks_bottom, mark, CARRY_SIZE*size, gray)
     elif example:
-        gray = (.30,.30,.30)
-        cw = step*.58
         for place, reduced, receives in borrow_marks(a, b):
-            gx = right - (place+1)*cw
+            gx = center(place)
             if reduced is not None:
-                page.line(gx + .15*cw, upper - .5*scale, gx + .95*cw, upper + 8*scale,
-                          (.20,.20,.20), .6*scale)
-                reduced_size = 7*scale
-                page.text(gx + (cw - .556*reduced_size)/2, upper + 10.5*scale,
-                          reduced, reduced_size, gray)
+                page.line(gx - .25*size, upper - .04*size, gx + .25*size, upper + .75*size,
+                          (.20,.20,.20), .05*size)
+                # Leave room on the left when this column both lends and borrows.
+                dx = .15*pitch if receives else 0
+                page.text(gx + dx - DIGIT_WIDTH*REDUCED_SIZE*size/2, marks_bottom, reduced, REDUCED_SIZE*size, gray)
             if receives:
-                dx, dy = (-1.2, 14.5) if reduced is not None else (-1.5, 8)
-                page.text(gx + dx*scale, upper + dy*scale, '1', 5.5*scale, gray)
+                page.text(gx - .48*pitch, marks_bottom, '1', LEADING_SIZE*size, gray)
 
 
 def render_pdf(sheet, key):
     settings = sheet['settings']; problems = sheet['problems']; layout = sheet['layout']
-    page = Page(); margin = 26; usable = 612 - 2*margin
+    page = Page(); margin = MARGIN
     title = 'ANSWER KEY' if key else 'MATH WORKSHEET'
     page.text(margin, 760, title, 17, font='F2')
     page.text(494, 764, sheet['code'], 8, (.3,.3,.3), 'F2')
@@ -263,7 +295,7 @@ def render_pdf(sheet, key):
     label = {'addition':'Addition','subtraction':'Subtraction','mixed':'Mixed'}[settings['operation']]
     page.text(412,716,f'{label}  |  {settings["digits"]} digit',8, (.35,.35,.35))
     page.line(margin,705,612-margin,705,(.7,.7,.7),.5)
-    grid_top = 699
+    grid_top = EXAMPLE_GRID_TOP if settings['example'] else GRID_TOP
     if settings['example']:
         page.text(margin,690,'Worked example (not scored)',8, (.35,.35,.35),'F2')
         if settings['operation'] == 'mixed':
@@ -272,7 +304,6 @@ def render_pdf(sheet, key):
             examples = [('+', 28, 17) if settings['work'] != 'none' else ('+', 23, 14)]
         else:
             examples = [('-', 47, 18) if settings['work'] != 'none' else ('-', 47, 12)]
-        example_top, example_height = 682, 72
         # Scale examples to the selected digit length while preserving their method.
         for i, (op,a,b) in enumerate(examples):
             d = settings['digits']
@@ -282,14 +313,13 @@ def render_pdf(sheet, key):
                 factor=10**(d-2)
                 a=a*factor+3
                 b=b*factor+(8 if settings['work'] != 'none' else 2)
-            x = margin + i*124
-            draw_problem(page, x, example_top, 112, example_height, dict(op=op,a=a,b=b), d,
-                         key=True, example=True, max_scale=1.2)
-        separator_y = example_top - example_height - 3
+            x = margin + i*EXAMPLE_STEP
+            draw_problem(page, x, EXAMPLE_TOP, EXAMPLE_WIDTH, EXAMPLE_HEIGHT, dict(op=op,a=a,b=b), d,
+                         example=True)
+        separator_y = EXAMPLE_TOP - EXAMPLE_HEIGHT - 3
         page.line(margin,separator_y,612-margin,separator_y,(.85,.85,.85),.4)
-        grid_top = separator_y - 5
     cols, rows = layout['columns'], layout['rows']
-    cell_w, cell_h = usable/cols, (grid_top-34)/rows
+    cell_w, cell_h = GRID_WIDTH/cols, (grid_top-GRID_BOTTOM)/rows
     for i, problem in enumerate(problems):
         col, row = i % cols, i // cols
         x, top = margin + col*cell_w, grid_top-row*cell_h
