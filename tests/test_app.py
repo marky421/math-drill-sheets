@@ -18,6 +18,9 @@ spec = importlib.util.spec_from_file_location('math_drill_sheets', ROOT/'app.py'
 app = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(app)
 
+TEXT = re.compile(r'/F[12] ([\d.]+) Tf 1 0 0 1 ([-\d.]+) ([-\d.]+) Tm \(([^()]*)\) Tj')
+LINE = re.compile(r'([-\d.]+) ([-\d.]+) m ([-\d.]+) ([-\d.]+) l S')
+
 
 class GeneratorTests(unittest.TestCase):
     def test_modes(self):
@@ -46,9 +49,12 @@ class GeneratorTests(unittest.TestCase):
         for example in (False, True):
             s=app.validate(dict(digits=4,operation='mixed',count=100,work='some',example=example))
             sheet=app.build(s); sheet['code']='ABCDEFGH'
-            self.assertEqual(sheet['layout'],dict(columns=10,rows=10))
+            cols, rows = app.choose_grid(100, 4, example)
+            self.assertEqual(sheet['layout'],dict(columns=cols,rows=rows))
             worksheet=app.render_pdf(sheet,False)
             key=app.render_pdf(sheet,True)
+            self.assertEqual(worksheet, app.render_pdf(sheet, False))
+            self.assertEqual(key, app.render_pdf(sheet, True))
             self.assertIn(b'/MediaBox [0 0 612 792]',worksheet)
             self.assertIn(b'/Count 1',worksheet)
             self.assertEqual(worksheet.count(b' re '),0)
@@ -58,12 +64,112 @@ class GeneratorTests(unittest.TestCase):
             self.assertIn(b'ABCDEFGH',key)
             self.assertEqual(len(re.findall(rb'\([0-9]+\.\) Tj',worksheet)),100)
             self.assertEqual(len(re.findall(rb'\([0-9]+\.\) Tj',key)),100)
-            # Problem-number positions and every faint guide must be identical.
+            # Compare font size, position and text of every label, operand, sign and example mark.
             def anchors(pdf):
-                return re.findall(rb'1 0 0 1 ([\d.]+) ([\d.]+) Tm \(([0-9]+)\.\) Tj',pdf)
+                return re.findall(rb'/F1 [\d.]+ Tf 1 0 0 1 [\d.]+ [\d.]+ Tm \((?:\d+\.|\d|[+-])\) Tj', pdf)
+            self.assertGreaterEqual(len(anchors(worksheet)), 100 * (1+4+4+1))
             self.assertEqual(anchors(worksheet),anchors(key))
-            self.assertEqual(worksheet.count(b'0.820 0.820 0.820 RG'),key.count(b'0.820 0.820 0.820 RG'))
+            guides = rb'0\.820 0\.820 0\.820 RG [^\n]+'
+            self.assertEqual(len(re.findall(guides,worksheet)), (100 + 2*example)*5)
+            self.assertEqual(re.findall(guides,worksheet), re.findall(guides,key))
             if example: self.assertIn(b'Worked example',worksheet)
+
+
+class LayoutTests(unittest.TestCase):
+    def test_grid_sizes(self):
+        # Current minimum is 10.49 pt (four digits, 100 problems, worked example).
+        for digits in range(1, 5):
+            for example in (False, True):
+                for count in range(10, 101, 10):
+                    with self.subTest(digits=digits, example=example, count=count):
+                        cols, rows = app.choose_grid(count, digits, example)
+                        self.assertIn(cols*rows-count, range(cols))
+                        width, height = 560/cols, (556 if example else 665)/rows
+                        self.assertGreaterEqual(app.digit_size(width, height, digits), 9.0)
+
+    def test_grid_ties(self):
+        # Capped at 30 pt: among full grids, 5x2 best fits a one-digit block.
+        self.assertEqual(app.choose_grid(10, 1, False), (5, 2))
+        # 5x4 fits 20 exactly and is within 2% of the larger type in 7x3.
+        self.assertEqual(app.choose_grid(20, 2, True), (5, 4))
+
+    def test_saved_grid_and_partial_row(self):
+        sheet = app.build(app.validate(dict(digits=4, count=10)))
+        sheet['code'] = 'ABCDEFGH'
+        for cols, rows in ((3, 4), (2, 5)):  # New partial grid and old saved layout
+            sheet['layout'] = dict(columns=cols, rows=rows)
+            page = app.Page()
+            with patch.object(app, 'Page', return_value=page), patch.object(page, 'box', wraps=page.box) as box:
+                app.render_pdf(sheet, False)
+            self.assertEqual(box.call_count, 10)
+            x, bottom, width, height, _ = box.call_args.args
+            self.assertAlmostEqual(width, 560/cols)
+            self.assertAlmostEqual(height, 665/rows)
+            self.assertAlmostEqual(x, 26 + (9 % cols)*width)
+            self.assertAlmostEqual(bottom, 34)
+
+    def check_geometry(self, a, b, op, digits, width, height, example=False):
+        page = app.Page()
+        x, top = 26, 682
+        app.draw_problem(page, x, top, width, height, dict(a=a,b=b,op=op), digits,
+                         key=True, example=example, number=100)
+        for part in page.parts:
+            text = TEXT.search(part)
+            if text:
+                points = [tuple(map(float, text.group(2, 3)))]
+            else:
+                line = LINE.search(part)
+                self.assertIsNotNone(line, part)
+                x1, y1, x2, y2 = map(float, line.groups())
+                points = [(x1, y1), (x2, y2)]
+            for px, py in points:
+                self.assertTrue(x <= px <= x + width and top-height <= py <= top, part)
+        return page
+
+    def test_problem_geometry(self):
+        for digits in range(1, 5):
+            nines = 10**digits - 1
+            for count in (10, 30, 60, 100):
+                for example in (False, True):
+                    with self.subTest(digits=digits, count=count, example=example):
+                        cols, rows = app.choose_grid(count, digits, example)
+                        w, h = 560/cols, (556 if example else 665)/rows
+                        page = self.check_geometry(nines, nines, '+', digits, w, h)
+                        answers = [TEXT.search(p) for p in page.parts if '/F2 ' in p]
+                        self.assertEqual(''.join(m[4] for m in sorted(answers, key=lambda m: float(m[2]))),
+                                         str(nines+nines))
+                        xs = sorted(float(m[2]) for m in answers)
+                        size = float(answers[0][1])
+                        self.assertAlmostEqual(size, min(w/((digits+1)*.85+.5), h/5.3, 30), delta=.01)
+                        for left, right in zip(xs, xs[1:]):
+                            self.assertAlmostEqual(right-left, .85*size, delta=.02)
+                        self.assertAlmostEqual((xs[0]+xs[-1]+.556*size)/2, 26+w/2, delta=.02)
+
+    def test_example_geometry(self):
+        for a, b, op in ((4703,1808,'-'), (1000,1,'-'), (28,17,'+'), (999,1,'+')):
+            with self.subTest(a=a, b=b):
+                digits = len(str(a))
+                page = self.check_geometry(a, b, op, digits, 112, 84, example=True)
+                if op == '+':
+                    marks = [TEXT.search(p) for p in page.parts if p.startswith('0.300 0.300 0.300 rg')]
+                    places = [1] if a == 28 else [1,2,3]
+                    self.assertEqual(len(marks), len(places))
+                    size = 84/5.3
+                    for mark, place in zip(marks, places):
+                        self.assertEqual(mark[4], '1')
+                        self.assertAlmostEqual(float(mark[1]), .6*size, delta=.01)
+                        center = float(mark[2]) + .556*float(mark[1])/2
+                        self.assertAlmostEqual(center, 82 + (digits/2-place)*.85*size, delta=.02)
+                        self.assertTrue(682-1.4*size-.01 <= float(mark[3]) <= 682-.45*size-.72*float(mark[1]))
+
+    def test_two_digit_fill(self):
+        cols, rows = app.choose_grid(30, 2, False)
+        height = 665/rows
+        page = self.check_geometry(99, 99, '+', 2, 560/cols, height)
+        digits = [m for m in TEXT.finditer('\n'.join(page.parts)) if m[4].isdigit()]
+        top = max(float(m[3]) + .72*float(m[1]) for m in digits)  # Helvetica digit ink height
+        bottom = min(float(m[3]) for m in digits)
+        self.assertGreaterEqual((top-bottom)/height, .55)
 
 
 class WorkedExampleTests(unittest.TestCase):
@@ -125,20 +231,28 @@ class WorkedExampleTests(unittest.TestCase):
         self.assertEqual(pdf.count(b'/Type /Page '), 1)
         self.assertIn(b'/Count 1', pdf)
         # 4703 - 1808 has adjacent strikes and both types of receive mark.
-        strikes = [line for line in pdf.splitlines() if line.startswith(b'0.200 0.200 0.200 RG')]
-        self.assertEqual(strikes, [
-            b'0.200 0.200 0.200 RG 0.72 w 118.48 657.40 m 124.33 667.60 l S',
-            b'0.200 0.200 0.200 RG 0.72 w 111.17 657.40 m 117.02 667.60 l S',
-            b'0.200 0.200 0.200 RG 0.72 w 103.86 657.40 m 109.71 667.60 l S',
-        ])
-        for mark in (
-            b'6.60 Tf 1 0 0 1 122.89 667.60 Tm (1)',
-            b'8.40 Tf 1 0 0 1 118.70 670.60 Tm (9)',
-            b'8.40 Tf 1 0 0 1 111.39 670.60 Tm (6)',
-            b'6.60 Tf 1 0 0 1 108.64 675.40 Tm (1)',
-            b'8.40 Tf 1 0 0 1 104.09 670.60 Tm (3)',
-        ):
-            self.assertIn(b'0.300 0.300 0.300 rg BT /F1 ' + mark + b' Tj ET', pdf)
+        strikes = [LINE.search(p) for p in page.parts if p.startswith('0.200 0.200 0.200 RG')]
+        marks = [TEXT.search(p) for p in page.parts if p.startswith('0.300 0.300 0.300 rg BT /F1')]
+        size, pitch = 84/5.3, .85*84/5.3
+        ones = 26 + 112/2 + 2*pitch
+        upper = 682 - 2.55*size
+        self.assertEqual(len(strikes), 3)
+        for strike, place in zip(strikes, (1, 2, 3)):
+            x1, y1, x2, y2 = map(float, strike.groups())
+            gx = ones - place*pitch
+            self.assertTrue(gx-pitch/2 < x1 < gx < x2 < gx+pitch/2)
+            self.assertTrue(y1 < upper < upper+.7*size < y2)
+        expected = [(0, '1', .52), (1, '9', .67), (2, '6', .67), (2, '1', .52), (3, '3', .67)]
+        self.assertEqual(len(marks), len(expected))
+        for mark, (place, digit, fraction) in zip(marks, expected):
+            font_size, x, y = map(float, mark.group(1, 2, 3))
+            gx = ones - place*pitch
+            self.assertEqual(mark[4], digit)
+            self.assertAlmostEqual(font_size, fraction*size, delta=.01)
+            self.assertTrue(gx-pitch/2 <= x < x+.556*font_size <= gx+pitch/2)
+            self.assertTrue(682-1.4*size-.01 <= y < y+.72*font_size < 682-.45*size)
+        leading, reduced = marks[3], marks[2]
+        self.assertLess(float(leading[2])+.556*float(leading[1]), float(reduced[2]))
         self.assertEqual(app.assemble_pdf(page), pdf)
 
 
