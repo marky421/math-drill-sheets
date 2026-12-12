@@ -43,4 +43,4 @@ The SQLite database stores only sheet settings, generated problems, grid layout,
 
 ## Check
 
-Run `python3 -m unittest discover -s tests -v`. The test suite covers modes, density, API persistence across restarts, and paired PDF placement.
+Run `python3 -m unittest discover -s tests -v`. The test suite covers modes, density, API persistence across restarts, and paired PDF placement. GitHub Actions also checks the phone workflow in Chromium and starts the container for a restart and PDF smoke test.
