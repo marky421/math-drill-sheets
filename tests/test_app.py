@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('math_drill_sheets', ROOT/'app.py')
@@ -64,6 +66,82 @@ class GeneratorTests(unittest.TestCase):
             if example: self.assertIn(b'Worked example',worksheet)
 
 
+class WorkedExampleTests(unittest.TestCase):
+    def test_carry_marks(self):
+        for a, b, expected in (
+            (28, 17, [(1, '1')]),
+            (99, 1, [(1, '1'), (2, '1')]),
+            (999, 1, [(1, '1'), (2, '1'), (3, '1')]),
+            (23, 14, []),
+        ):
+            with self.subTest(a=a, b=b):
+                self.assertEqual(app.carry_marks(a, b), expected)
+
+    def test_borrow_marks(self):
+        # Each mark is (place, reduced digit or None, receives a leading 1).
+        for a, b, expected in (
+            (47, 18, [(0, None, True), (1, 3, False)]),
+            (52, 27, [(0, None, True), (1, 4, False)]),
+            (4703, 1808, [(0, None, True), (1, 9, False), (2, 6, True), (3, 3, False)]),
+            (1000, 1, [(0, None, True), (1, 9, False), (2, 9, False), (3, 0, False)]),
+            (3000, 1111, [(0, None, True), (1, 9, False), (2, 9, False), (3, 2, False)]),
+            (100, 1, [(0, None, True), (1, 9, False), (2, 0, False)]),
+            (47, 12, []),
+        ):
+            with self.subTest(a=a, b=b):
+                self.assertEqual(app.borrow_marks(a, b), expected)
+
+    def test_borrow_marks_reproduce_column_subtraction(self):
+        def check(a, b):
+            with self.subTest(a=a, b=b):
+                marks = {place: (reduced, receives) for place, reduced, receives in app.borrow_marks(a, b)}
+                result = 0
+                for place in range(len(str(a))):
+                    power = 10**place
+                    reduced, receives = marks.get(place, (None, False))
+                    digit = a // power % 10 if reduced is None else reduced
+                    difference = digit + 10 * receives - b // power % 10
+                    self.assertIn(difference, range(10))
+                    result += difference * power
+                self.assertEqual(result, a - b)
+
+        for a in range(10, 100):
+            for b in range(a + 1):
+                check(a, b)
+        rng = random.Random(42)
+        for digits in (3, 4):
+            for _ in range(300):
+                a = rng.randrange(10**(digits-1), 10**digits)
+                check(a, rng.randrange(a + 1))
+
+    def test_subtraction_example_pdf(self):
+        settings = app.validate(dict(operation='subtraction', digits=4, count=10, work='every', example=True))
+        sheet = app.build(settings)
+        sheet['code'] = 'ABCDEFGH'
+        page = app.Page()
+        with patch.object(app, 'Page', return_value=page):
+            pdf = app.render_pdf(sheet, key=False)
+
+        self.assertEqual(pdf.count(b'/Type /Page '), 1)
+        self.assertIn(b'/Count 1', pdf)
+        # 4703 - 1808 has adjacent strikes and both types of receive mark.
+        strikes = [line for line in pdf.splitlines() if line.startswith(b'0.200 0.200 0.200 RG')]
+        self.assertEqual(strikes, [
+            b'0.200 0.200 0.200 RG 0.72 w 118.48 657.40 m 124.33 667.60 l S',
+            b'0.200 0.200 0.200 RG 0.72 w 111.17 657.40 m 117.02 667.60 l S',
+            b'0.200 0.200 0.200 RG 0.72 w 103.86 657.40 m 109.71 667.60 l S',
+        ])
+        for mark in (
+            b'6.60 Tf 1 0 0 1 122.89 667.60 Tm (1)',
+            b'8.40 Tf 1 0 0 1 118.70 670.60 Tm (9)',
+            b'8.40 Tf 1 0 0 1 111.39 670.60 Tm (6)',
+            b'6.60 Tf 1 0 0 1 108.64 675.40 Tm (1)',
+            b'8.40 Tf 1 0 0 1 104.09 670.60 Tm (3)',
+        ):
+            self.assertIn(b'0.300 0.300 0.300 rg BT /F1 ' + mark + b' Tj ET', pdf)
+        self.assertEqual(app.assemble_pdf(page), pdf)
+
+
 class ApiTests(unittest.TestCase):
     def test_restart_and_pdfs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -95,6 +173,48 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(saved,loaded)
                 for kind, expected in zip(('worksheet','key'),pdfs):
                     self.assertEqual(urllib.request.urlopen(f'http://127.0.0.1:18743/api/sheets/{code}/{kind}.pdf').read(),expected)
+            finally:
+                p.terminate(); p.wait(timeout=5)
+
+    def test_download_head_and_server_header(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env=os.environ.copy(); env['MDS_DB']=str(Path(tmp)/'sheets.db'); env['PORT']='18744'
+            p=subprocess.Popen([sys.executable,str(ROOT/'app.py')],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+            base='http://127.0.0.1:18744'
+            try:
+                for _ in range(60):
+                    try:
+                        urllib.request.urlopen(base+'/health',timeout=.2)
+                        break
+                    except Exception: time.sleep(.05)
+                else: raise AssertionError('server did not start')
+                req=urllib.request.Request(base+'/api/sheets',json.dumps(dict(digits=2,operation='mixed',count=10,work='some')).encode(),{'Content-Type':'application/json'})
+                saved=json.load(urllib.request.urlopen(req)); code=saved['code']
+                for kind, label in (('worksheet','worksheet'),('key','answer-key')):
+                    path=f'/api/sheets/{code}/{kind}.pdf'
+                    inline=urllib.request.urlopen(base+path)
+                    inline_body=inline.read()
+                    self.assertTrue(inline.headers['Content-Disposition'].startswith('inline'))
+                    downloaded=urllib.request.urlopen(base+path+'?download=1')
+                    self.assertTrue(downloaded.headers['Content-Disposition'].startswith('attachment'))
+                    self.assertIn(code,downloaded.headers['Content-Disposition'])
+                    self.assertIn(label,downloaded.headers['Content-Disposition'])
+                    self.assertEqual(downloaded.read(),inline_body)
+                    response=urllib.request.urlopen(urllib.request.Request(base+path,method='HEAD'))
+                    self.assertEqual(response.status,200)
+                    self.assertEqual(int(response.headers['Content-Length']),len(inline_body))
+                    self.assertEqual(response.read(),b'')
+                    self.assertEqual(response.headers['Server'],'math-drill-sheets')
+                for path in ('/health','/'):
+                    get=urllib.request.urlopen(base+path); body=get.read()
+                    head=urllib.request.urlopen(urllib.request.Request(base+path,method='HEAD'))
+                    self.assertEqual(head.status,200)
+                    self.assertEqual(int(head.headers['Content-Length']),len(body))
+                    self.assertEqual(head.read(),b'')
+                with self.assertRaises(urllib.error.HTTPError) as missing:
+                    urllib.request.urlopen(urllib.request.Request(base+'/missing',method='HEAD'))
+                self.assertEqual(missing.exception.code,404)
+                self.assertEqual(urllib.request.urlopen(base+'/health').headers['Server'],'math-drill-sheets')
             finally:
                 p.terminate(); p.wait(timeout=5)
 

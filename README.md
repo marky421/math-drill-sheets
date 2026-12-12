@@ -37,7 +37,7 @@ From source: `MDS_DB=./sheets.db PORT=8000 python3 app.py`. No Python packages o
 
 Choose addition, subtraction, or mixed practice, 1–4 digits per operand, and 10–100 problems in steps of 10. The default is 30. “Some” means exactly half of the scored problems require carrying or borrowing; the other half do not. Mixed sheets contain equal numbers of addition and subtraction problems, shuffled together. One-digit subtraction cannot borrow, so only “None” is available. One-digit mixed practice allows “Some” by making every addition carry and every subtraction need no borrow; “Every problem” is unavailable. These choices are disabled in the form and validated on the server.
 
-Each PDF is a one-page US Letter document. The answer key puts answers directly in the worksheet’s answer spaces. An optional worked example is unscored and appears in the same place on both pages. Open either PDF in a browser to zoom or print; for consistent layout use US Letter at 100% or Actual Size. Print the worksheet twice and the key once when needed.
+Each PDF is a one-page US Letter document. The answer key puts answers directly in the worksheet’s answer spaces. An optional worked example is unscored and appears in the same place on both pages. Use the print links to open each PDF in a browser, or the download links to save it. For consistent layout use US Letter at 100% or Actual Size. Print the worksheet twice and the key once when needed.
 
 The SQLite database stores only sheet settings, generated problems, grid layout, code, and creation time. It contains no accounts, student names, scores, usage analytics, or external service connections. Back up the `/data` volume to keep old codes working.
 
