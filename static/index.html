@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5f0">
+  <title>Math Drill Sheets</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">A small worksheet maker</p>
+      <h1>Math Drill Sheets</h1>
+      <p>Make a sheet, print a copy for each student, then print one answer key.</p>
+    </header>
+    <section class="card" aria-labelledby="make-title">
+      <h2 id="make-title">Make a worksheet</h2>
+      <form id="make-form">
+        <div class="fields">
+          <label>Practice
+            <select id="operation" name="operation">
+              <option value="addition">Addition</option>
+              <option value="subtraction">Subtraction</option>
+              <option value="mixed" selected>Mixed</option>
+            </select>
+          </label>
+          <label>Digits per number
+            <select id="digits" name="digits">
+              <option value="1">1 digit</option>
+              <option value="2" selected>2 digits</option>
+              <option value="3">3 digits</option>
+              <option value="4">4 digits</option>
+            </select>
+          </label>
+          <label>Problems
+            <select id="count" name="count">
+              <option>10</option><option>20</option><option selected>30</option><option>40</option><option>50</option>
+              <option>60</option><option>70</option><option>80</option><option>90</option><option>100</option>
+            </select>
+          </label>
+          <label>Carrying / borrowing
+            <select id="work" name="work">
+              <option value="none">None</option>
+              <option value="some" selected>Some</option>
+              <option value="every">Every problem</option>
+            </select>
+          </label>
+        </div>
+        <p id="work-warning" class="note" hidden></p>
+        <p id="mixed-note" class="note" hidden></p>
+        <label class="check"><input type="checkbox" id="example"> Include an unscored worked example</label>
+        <button class="primary" type="submit">Generate worksheet</button>
+      </form>
+    </section>
+    <section class="card reopen" aria-labelledby="reopen-title">
+      <h2 id="reopen-title">Open a saved sheet</h2>
+      <form id="open-form" class="open-row">
+        <label for="code-input">Code printed on the sheet</label>
+        <input id="code-input" inputmode="text" maxlength="8" autocomplete="off" spellcheck="false" placeholder="8-character code" required>
+        <button type="submit">Open sheet</button>
+      </form>
+    </section>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <section id="result" class="card result" hidden aria-labelledby="result-title">
+      <div class="result-heading"><div><p class="eyebrow">Saved sheet</p><h2 id="result-title">Code <span id="sheet-code"></span></h2></div><button id="fresh" type="button">New problems, same settings</button></div>
+      <p class="note">Keep this code to open the same worksheet and key later.</p>
+      <div class="tabs" role="tablist" aria-label="Preview page">
+        <button id="worksheet-tab" type="button" role="tab" aria-selected="true">Worksheet</button>
+        <button id="key-tab" type="button" role="tab" aria-selected="false">Answer key</button>
+      </div>
+      <div class="preview-tools"><label for="zoom">Zoom</label><input id="zoom" type="range" min="60" max="180" value="100"><output id="zoom-value">100%</output></div>
+      <div class="preview-wrap"><iframe id="preview" title="PDF preview"></iframe></div>
+      <div class="print-actions">
+        <a id="worksheet-link" class="button primary" target="_blank" rel="noopener">Print worksheet</a>
+        <a id="key-link" class="button" target="_blank" rel="noopener">Print answer key</a>
+      </div>
+      <p class="note">Each button opens its own one-page PDF. Use your browser’s Print command; print the worksheet twice if needed.</p>
+    </section>
+  </main>
+  <script src="/app.js" defer></script>
+</body>
+</html>
