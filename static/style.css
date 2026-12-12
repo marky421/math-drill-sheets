@@ -220,7 +220,7 @@ legend {
 }
 
 .count-control {
-  --thumb-size: 44px;
+  --thumb-size: 28px;
 }
 
 .count-heading {
@@ -238,6 +238,7 @@ legend {
 
 #count {
   --fill: .222222;
+  --hit: 44px;
   --track-size: 10px;
   /* Keep the fill and the ticks aligned with the center of the moving thumb. */
   --stop: calc(var(--thumb-size) / 2 + (100% - var(--thumb-size)) * var(--fill));
@@ -246,7 +247,7 @@ legend {
   display: block;
   appearance: none;
   width: 100%;
-  height: var(--thumb-size);
+  height: var(--hit);
   margin: 0;
   padding: 0;
   border: 0;
