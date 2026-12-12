@@ -46,6 +46,11 @@ class ColorSchemeTests(unittest.TestCase):
                 self.assertEqual(printed[name], self.light[name])
         self.assertRegex(self.css, r'@media print\s*\{\s*:root\s*\{\s*color-scheme: light;')
 
+    def test_banner_home_link_has_sun_focus_outline(self):
+        html = (ROOT / 'static/index.html').read_text(encoding='utf-8')
+        self.assertRegex(html, r'<header class="banner">\s*<h1>\s*<a href="/">Math Drill Sheets</a>\s*</h1>')
+        self.assertRegex(self.css, r'\.banner h1 a:focus-visible\s*\{[^}]*\boutline:\s*3px solid var\(--sun\);')
+
     def test_text_contrast(self):
         _, common = self.root_properties(r'^')
 

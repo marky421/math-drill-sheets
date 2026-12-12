@@ -110,10 +110,19 @@ main {
 .banner {
   position: relative;
   padding: clamp(18px, 4vw, 36px);
-  border-block-start: 6px solid var(--sun);
+  padding-block-start: calc(clamp(18px, 4vw, 36px) + 6px);
+  overflow: hidden;
   border-radius: var(--r-banner);
   background: var(--banner);
   color: var(--white);
+}
+
+.banner::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 6px;
+  background: var(--sun);
 }
 
 h1,
@@ -126,6 +135,18 @@ h1 {
   margin: 0;
   font-size: clamp(1.875rem, 7.5vw, 3.75rem);
   font-weight: 900;
+}
+
+.banner h1 a {
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  border-radius: 4px;
+}
+
+.banner h1 a:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
 }
 
 h2 {
