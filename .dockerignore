@@ -1,6 +1,13 @@
 .git
+.github
+.gitignore
+.dockerignore
+README.md
+.env*
+*.log
 *.db
 __pycache__
 *.pyc
 .pytest_cache
+.venv
 tests
