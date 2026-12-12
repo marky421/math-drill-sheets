@@ -10,7 +10,7 @@ import string
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.environ.get('MDS_DB', '/data/sheets.db'))
@@ -321,6 +321,7 @@ def assemble_pdf(page):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def version_string(self): return 'math-drill-sheets'
     def respond(self, status, body, content_type, disposition=None):
         self.send_response(status)
         self.send_header('Content-Type', content_type)
@@ -329,7 +330,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
         if disposition: self.send_header('Content-Disposition', disposition)
-        self.end_headers(); self.wfile.write(body)
+        self.end_headers()
+        if self.command != 'HEAD': self.wfile.write(body)
     def json(self,status,data): self.respond(status,json.dumps(data).encode(),'application/json; charset=utf-8')
     def do_GET(self):
         path = urlparse(self.path).path
@@ -344,10 +346,13 @@ class Handler(BaseHTTPRequestHandler):
             if data is None: self.json(404,{'error':'Sheet code not found.'}); return
             if kind:
                 body = render_pdf(data, kind == 'key')
-                self.respond(200,body,'application/pdf',f'inline; filename="{code}-{kind}.pdf"')
+                download = parse_qs(urlparse(self.path).query).get('download') == ['1']
+                filename = f'math-drill-{code}-{"answer-key" if kind == "key" else "worksheet"}.pdf'
+                self.respond(200,body,'application/pdf',f'{"attachment" if download else "inline"}; filename="{filename}"')
             else: self.json(200,data)
             return
         self.json(404,{'error':'Not found.'})
+    do_HEAD = do_GET
     def do_POST(self):
         if urlparse(self.path).path != '/api/sheets': self.json(404,{'error':'Not found.'}); return
         try:

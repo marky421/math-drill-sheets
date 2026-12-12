@@ -34,6 +34,8 @@ function display(data) {
   $('code-input').value = data.code;
   $('worksheet-link').href = `/api/sheets/${data.code}/worksheet.pdf`;
   $('key-link').href = `/api/sheets/${data.code}/key.pdf`;
+  $('download-worksheet-link').href = `/api/sheets/${data.code}/worksheet.pdf?download=1`;
+  $('download-key-link').href = `/api/sheets/${data.code}/key.pdf?download=1`;
   $('result').hidden = false;
   history.replaceState(null,'',`?code=${data.code}`);
   showPage('worksheet');

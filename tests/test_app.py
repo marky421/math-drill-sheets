@@ -176,5 +176,47 @@ class ApiTests(unittest.TestCase):
             finally:
                 p.terminate(); p.wait(timeout=5)
 
+    def test_download_head_and_server_header(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env=os.environ.copy(); env['MDS_DB']=str(Path(tmp)/'sheets.db'); env['PORT']='18744'
+            p=subprocess.Popen([sys.executable,str(ROOT/'app.py')],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+            base='http://127.0.0.1:18744'
+            try:
+                for _ in range(60):
+                    try:
+                        urllib.request.urlopen(base+'/health',timeout=.2)
+                        break
+                    except Exception: time.sleep(.05)
+                else: raise AssertionError('server did not start')
+                req=urllib.request.Request(base+'/api/sheets',json.dumps(dict(digits=2,operation='mixed',count=10,work='some')).encode(),{'Content-Type':'application/json'})
+                saved=json.load(urllib.request.urlopen(req)); code=saved['code']
+                for kind, label in (('worksheet','worksheet'),('key','answer-key')):
+                    path=f'/api/sheets/{code}/{kind}.pdf'
+                    inline=urllib.request.urlopen(base+path)
+                    inline_body=inline.read()
+                    self.assertTrue(inline.headers['Content-Disposition'].startswith('inline'))
+                    downloaded=urllib.request.urlopen(base+path+'?download=1')
+                    self.assertTrue(downloaded.headers['Content-Disposition'].startswith('attachment'))
+                    self.assertIn(code,downloaded.headers['Content-Disposition'])
+                    self.assertIn(label,downloaded.headers['Content-Disposition'])
+                    self.assertEqual(downloaded.read(),inline_body)
+                    response=urllib.request.urlopen(urllib.request.Request(base+path,method='HEAD'))
+                    self.assertEqual(response.status,200)
+                    self.assertEqual(int(response.headers['Content-Length']),len(inline_body))
+                    self.assertEqual(response.read(),b'')
+                    self.assertEqual(response.headers['Server'],'math-drill-sheets')
+                for path in ('/health','/'):
+                    get=urllib.request.urlopen(base+path); body=get.read()
+                    head=urllib.request.urlopen(urllib.request.Request(base+path,method='HEAD'))
+                    self.assertEqual(head.status,200)
+                    self.assertEqual(int(head.headers['Content-Length']),len(body))
+                    self.assertEqual(head.read(),b'')
+                with self.assertRaises(urllib.error.HTTPError) as missing:
+                    urllib.request.urlopen(urllib.request.Request(base+'/missing',method='HEAD'))
+                self.assertEqual(missing.exception.code,404)
+                self.assertEqual(urllib.request.urlopen(base+'/health').headers['Server'],'math-drill-sheets')
+            finally:
+                p.terminate(); p.wait(timeout=5)
+
 
 if __name__ == '__main__': unittest.main()

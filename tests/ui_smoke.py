@@ -53,6 +53,8 @@ def main():
                 assert re.fullmatch(r'[A-Z2-9]{8}', code)
                 assert page.locator('#worksheet-link').get_attribute('href') == f'/api/sheets/{code}/worksheet.pdf'
                 assert page.locator('#key-link').get_attribute('href') == f'/api/sheets/{code}/key.pdf'
+                assert page.locator('#download-worksheet-link').get_attribute('href') == f'/api/sheets/{code}/worksheet.pdf?download=1'
+                assert page.locator('#download-key-link').get_attribute('href') == f'/api/sheets/{code}/key.pdf?download=1'
                 with page.expect_popup() as worksheet_popup:
                     page.locator('#worksheet-link').click()
                 assert worksheet_popup.value
