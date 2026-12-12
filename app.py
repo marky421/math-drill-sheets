@@ -15,6 +15,14 @@ from urllib.parse import parse_qs, urlparse
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.environ.get('MDS_DB', '/data/sheets.db'))
 ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+STATIC_ROUTES = {
+    '/': ('index.html', 'text/html; charset=utf-8'),
+    '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
+    '/style.css': ('style.css', 'text/css; charset=utf-8'),
+    '/favicon.svg': ('favicon.svg', 'image/svg+xml'),
+    '/favicon-32.png': ('favicon-32.png', 'image/png'),
+    '/apple-touch-icon.png': ('apple-touch-icon.png', 'image/png'),
+}
 
 MARGIN, GRID_WIDTH, GRID_BOTTOM = 26, 560, 34
 GRID_TOP, EXAMPLE_GRID_TOP = 699, 590
@@ -365,10 +373,10 @@ class Handler(BaseHTTPRequestHandler):
     def json(self,status,data): self.respond(status,json.dumps(data).encode(),'application/json; charset=utf-8')
     def do_GET(self):
         path = urlparse(self.path).path
-        if path in ('/', '/app.js', '/style.css'):
-            name = 'index.html' if path == '/' else path[1:]
-            kind = {'index.html':'text/html','app.js':'text/javascript','style.css':'text/css'}[name]
-            self.respond(200,(ROOT/'static'/name).read_bytes(),kind+'; charset=utf-8'); return
+        if path in STATIC_ROUTES:
+            name, content_type = STATIC_ROUTES[path]
+            self.respond(200, (ROOT / 'static' / name).read_bytes(), content_type)
+            return
         if path == '/health': self.json(200,{'ok':True}); return
         match = re.fullmatch(r'/api/sheets/([A-Z2-9]{8})(?:/(worksheet|key)\.pdf)?', path)
         if match:

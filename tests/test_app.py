@@ -3,6 +3,7 @@ import json
 import os
 import random
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -256,19 +257,39 @@ class WorkedExampleTests(unittest.TestCase):
         self.assertEqual(app.assemble_pdf(page), pdf)
 
 
+def start_server(tmp, port):
+    env = dict(os.environ, MDS_DB=str(Path(tmp) / 'sheets.db'), PORT=str(port))
+    process = subprocess.Popen(
+        [sys.executable, str(ROOT / 'app.py')], cwd=ROOT, env=env,
+        stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
+    )
+    health_url = f'http://127.0.0.1:{port}/health'
+    deadline = time.monotonic() + 15
+    try:
+        while True:
+            exit_code = process.poll()
+            if exit_code is not None:
+                raise AssertionError(f'Server on port {port} exited before startup (exit code {exit_code})')
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise AssertionError(f'Server on port {port} did not respond to /health within 15 seconds')
+            try:
+                with urllib.request.urlopen(health_url, timeout=min(.2, remaining)) as response:
+                    if response.status == 200 and process.poll() is None:
+                        return process
+            except (OSError, urllib.error.URLError):
+                pass
+            time.sleep(min(.05, max(0, deadline - time.monotonic())))
+    except BaseException:
+        process.kill()
+        process.wait()
+        raise
+
+
 class ApiTests(unittest.TestCase):
     def test_restart_and_pdfs(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env=os.environ.copy(); env['MDS_DB']=str(Path(tmp)/'sheets.db'); env['PORT']='18743'
-            def start():
-                p=subprocess.Popen([sys.executable,str(ROOT/'app.py')],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
-                for _ in range(60):
-                    try:
-                        urllib.request.urlopen('http://127.0.0.1:18743/health',timeout=.2)
-                        return p
-                    except Exception: time.sleep(.05)
-                p.kill(); raise AssertionError('server did not start')
-            p=start()
+            p = start_server(tmp, 18743)
             try:
                 body=json.dumps(dict(digits=2,operation='mixed',count=30,work='some',example=True)).encode()
                 req=urllib.request.Request('http://127.0.0.1:18743/api/sheets',body,{'Content-Type':'application/json'})
@@ -282,7 +303,7 @@ class ApiTests(unittest.TestCase):
                     pdfs.append(response.read())
                 self.assertNotEqual(*pdfs)
                 p.terminate(); p.wait(timeout=5)
-                p=start()
+                p = start_server(tmp, 18743)
                 loaded=json.load(urllib.request.urlopen(f'http://127.0.0.1:18743/api/sheets/{code}'))
                 self.assertEqual(saved,loaded)
                 for kind, expected in zip(('worksheet','key'),pdfs):
@@ -292,16 +313,9 @@ class ApiTests(unittest.TestCase):
 
     def test_download_head_and_server_header(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env=os.environ.copy(); env['MDS_DB']=str(Path(tmp)/'sheets.db'); env['PORT']='18744'
-            p=subprocess.Popen([sys.executable,str(ROOT/'app.py')],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
-            base='http://127.0.0.1:18744'
+            base = 'http://127.0.0.1:18744'
+            p = start_server(tmp, 18744)
             try:
-                for _ in range(60):
-                    try:
-                        urllib.request.urlopen(base+'/health',timeout=.2)
-                        break
-                    except Exception: time.sleep(.05)
-                else: raise AssertionError('server did not start')
                 req=urllib.request.Request(base+'/api/sheets',json.dumps(dict(digits=2,operation='mixed',count=10,work='some')).encode(),{'Content-Type':'application/json'})
                 saved=json.load(urllib.request.urlopen(req)); code=saved['code']
                 for kind, label in (('worksheet','worksheet'),('key','answer-key')):
@@ -331,6 +345,44 @@ class ApiTests(unittest.TestCase):
                 self.assertEqual(urllib.request.urlopen(base+'/health').headers['Server'],'math-drill-sheets')
             finally:
                 p.terminate(); p.wait(timeout=5)
+
+    def test_icon_routes(self):
+        icons = (
+            ('favicon.svg', 'image/svg+xml', None),
+            ('favicon-32.png', 'image/png', (32, 32)),
+            ('apple-touch-icon.png', 'image/png', (180, 180)),
+        )
+        base = 'http://127.0.0.1:18746'
+        with tempfile.TemporaryDirectory() as tmp:
+            process = start_server(tmp, 18746)
+            try:
+                for name, content_type, size in icons:
+                    with self.subTest(icon=name):
+                        url = f'{base}/{name}'
+                        with urllib.request.urlopen(url) as response:
+                            self.assertEqual(response.status, 200)
+                            self.assertEqual(response.headers['Content-Type'], content_type)
+                            body = response.read()
+                        self.assertEqual(body, (ROOT / 'static' / name).read_bytes())
+                        if size is not None:
+                            self.assertTrue(body.startswith(b'\x89PNG\r\n\x1a\n'))
+                            chunk_type, width, height = struct.unpack_from('>4sII', body, 12)
+                            self.assertEqual(chunk_type, b'IHDR')
+                            self.assertEqual((width, height), size)
+                        request = urllib.request.Request(url, method='HEAD')
+                        with urllib.request.urlopen(request) as response:
+                            self.assertEqual(response.status, 200)
+                            self.assertEqual(response.headers['Content-Length'], str(len(body)))
+                            self.assertEqual(response.read(), b'')
+
+                with urllib.request.urlopen(base + '/') as response:
+                    html = response.read().decode('utf-8')
+                self.assertIn('<link rel="icon" href="/favicon.svg" type="image/svg+xml">', html)
+                self.assertIn('<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">', html)
+                self.assertIn('<link rel="apple-touch-icon" href="/apple-touch-icon.png">', html)
+            finally:
+                process.terminate()
+                process.wait(timeout=5)
 
 
 if __name__ == '__main__': unittest.main()
