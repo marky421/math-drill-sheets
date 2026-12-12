@@ -4,7 +4,7 @@ A small, account-free worksheet maker for addition and subtraction. Generate a w
 
 ## Run
 
-The intended public image is `ghcr.io/marky421/math-drill-sheets:latest`. Use the examples below after that image has been published.
+The public image is `ghcr.io/marky421/math-drill-sheets:latest` (Linux amd64 and arm64).
 
 ```sh
 docker volume create math-drill-data
