@@ -1,5 +1,5 @@
 # Flatten removed files and upgraded packages so older layers do not add weight.
-FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS rootfs
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS rootfs
 
 WORKDIR /app
 
